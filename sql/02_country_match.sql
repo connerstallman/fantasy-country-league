@@ -1,6 +1,7 @@
 -- 02_country_match.sql
 -- builds dim_country (195 countries) and maps every country spelling in the data to it
 
+DROP TABLE IF EXISTS country_name_map;
 DROP TABLE IF EXISTS dim_country;
 CREATE TABLE dim_country (
     country_id      INTEGER PRIMARY KEY,
@@ -9,13 +10,16 @@ CREATE TABLE dim_country (
     continent       TEXT,
     league_region   TEXT
 );
-
-DROP TABLE IF EXISTS country_name_map;
 CREATE TABLE country_name_map(
     source_name     TEXT PRIMARY KEY,
     country_id      INTEGER REFERENCES dim_country(country_id),
     match_type      TEXT
 );
+
+-- Load data/reference/dim_country.csv into dim_country with pgAdmin Import/Export (header on, comma delimiter)
+-- Do that step before running the inserts to ensure that each insert correctly maps spellings to countries
+
+-- Soccer results (both men's and women's 2024)
 
 INSERT INTO country_name_map (source_name, country_id, match_type)
 SELECT v.source_name, d.country_id, v.match_type
@@ -65,6 +69,50 @@ FROM (VALUES
 ) AS v(source_name, target_name, match_type)
 LEFT JOIN dim_country d ON d.country_name = v.target_name;
 
+-- Olympic medals (Paris 2024)
+
+INSERT INTO country_name_map (source_name, country_id, match_type)
+SELECT v.source_name, d.country_id, v.match_type
+FROM (VALUES
+    ('Cabo Verde', 'Cape Verde', 'spelling'),
+    ('Côte d''Ivoire', 'Ivory Coast', 'spelling'),
+    ('Czechia', 'Czech Republic', 'spelling'),
+    ('DPR Korea', 'North Korea', 'spelling'),
+    ('IR Iran', 'Iran', 'spelling'),
+    ('Korea', 'South Korea', 'spelling'),
+    ('Republic of Moldova', 'Moldova', 'spelling'),
+    ('Türkiye', 'Turkey', 'spelling'),
+    ('Great Britain', 'United Kingdom', 'spelling'),
+    ('Hong Kong, China', 'China', 'territory'),
+    ('Chinese Taipei', NULL, 'excluded'),
+    ('AIN', NULL, 'excluded'),
+    ('EOR', NULL, 'excluded')
+) AS v(source_name, target_name, match_type)
+LEFT JOIN dim_country d ON d.country_name = v.target_name;
+
+-- FIFA rankings (2023 semester 2 + 2024 semester 1)
+
+INSERT INTO country_name_map (source_name, country_id, match_type)
+SELECT v.source_name, d.country_id, v.match_type
+FROM (VALUES
+    ('Aotearoa New Zealand', 'New Zealand', 'spelling'),
+    ('Brunei Darussalam', 'Brunei', 'spelling'),
+    ('China PR', 'China', 'spelling'),
+    ('Congo DR', 'DR Congo', 'spelling'),
+    ('Korea DPR', 'North Korea', 'spelling'),
+    ('Korea Republic', 'South Korea', 'spelling'),
+    ('Kyrgyz Republic', 'Kyrgyzstan', 'spelling'),
+    ('St Kitts and Nevis', 'Saint Kitts and Nevis', 'spelling'),
+    ('St Lucia', 'Saint Lucia', 'spelling'),
+    ('St Vincent and the Grenadines', 'Saint Vincent and the Grenadines', 'spelling'),
+    ('The Gambia', 'Gambia', 'spelling'),
+    ('USA', 'United States', 'spelling'),
+    ('US Virgin Islands', 'United States', 'territory')
+) AS v(source_name, target_name, match_type)
+LEFT JOIN dim_country d ON d.country_name = v.target_name;
+
+-- Final checks: each should return 0 rows
+
 WITH teams AS (
     SELECT home_team AS team FROM stg_men_results
     WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
@@ -86,3 +134,28 @@ LEFT JOIN country_name_map m
     ON t.team = m.source_name
 WHERE d.country_id IS NULL AND m.source_name IS NULL
 ORDER BY t.team;
+
+-- Olympic medals via unmatched countries
+
+SELECT DISTINCT s.country
+FROM stg_medals s
+LEFT JOIN dim_country d
+    ON s.country = d.country_name
+LEFT JOIN country_name_map m
+    ON s.country = m.source_name
+WHERE d.country_id IS NULL AND m.source_name IS NULL
+ORDER BY s.country;
+
+-- FIFA rankings via unmatched countries
+
+SELECT DISTINCT f.team
+FROM stg_fifa_rank f
+LEFT JOIN dim_country d
+    ON f.team = d.country_name
+LEFT JOIN country_name_map m
+    ON f.team = m.source_name
+WHERE ((f.rank_year = 2023 AND f.semester = 2)
+    OR (f.rank_year = 2024 AND f.semester = 1))
+AND d.country_id IS NULL
+AND m.source_name IS NULL
+ORDER BY f.team;
