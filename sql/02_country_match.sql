@@ -10,27 +10,6 @@ CREATE TABLE dim_country (
     league_region   TEXT
 );
 
-
-WITH teams AS (
-    SELECT home_team AS team FROM stg_men_results
-    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
-    UNION
-    SELECT away_team FROM stg_men_results
-    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
-    UNION
-    SELECT home_team FROM stg_women_results
-    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
-    UNION
-    SELECT away_team FROM stg_women_results
-    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
-)
-SELECT t.team
-FROM teams t
-LEFT JOIN dim_country d
-    ON t.team = d.country_name
-WHERE d.country_id IS NULL
-ORDER BY t.team;
-
 DROP TABLE IF EXISTS country_name_map;
 CREATE TABLE country_name_map(
     source_name     TEXT PRIMARY KEY,
@@ -85,3 +64,25 @@ FROM (VALUES
     ('Tamil Eelam', NULL, 'excluded')
 ) AS v(source_name, target_name, match_type)
 LEFT JOIN dim_country d ON d.country_name = v.target_name;
+
+WITH teams AS (
+    SELECT home_team AS team FROM stg_men_results
+    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
+    UNION
+    SELECT away_team FROM stg_men_results
+    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
+    UNION
+    SELECT home_team FROM stg_women_results
+    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
+    UNION
+    SELECT away_team FROM stg_women_results
+    WHERE match_date BETWEEN '2024-01-01' AND '2024-12-31'
+)
+SELECT t.team
+FROM teams t
+LEFT JOIN dim_country d
+    ON t.team = d.country_name
+LEFT JOIN country_name_map m
+    ON t.team = m.source_name
+WHERE d.country_id IS NULL AND m.source_name IS NULL
+ORDER BY t.team;
